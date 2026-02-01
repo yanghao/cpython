@@ -589,6 +589,7 @@ extern "C" {
     INIT_ID(__annotations__), \
     INIT_ID(__annotations_cache__), \
     INIT_ID(__args__), \
+    INIT_ID(__assign__), \
     INIT_ID(__await__), \
     INIT_ID(__bases__), \
     INIT_ID(__bool__), \

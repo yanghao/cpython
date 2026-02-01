@@ -82,6 +82,7 @@ struct _Py_global_strings {
         STRUCT_FOR_ID(__annotations__)
         STRUCT_FOR_ID(__annotations_cache__)
         STRUCT_FOR_ID(__args__)
+        STRUCT_FOR_ID(__assign__)
         STRUCT_FOR_ID(__await__)
         STRUCT_FOR_ID(__bases__)
         STRUCT_FOR_ID(__bool__)

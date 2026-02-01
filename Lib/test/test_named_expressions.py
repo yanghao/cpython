@@ -4,29 +4,19 @@ GLOBAL_VAR = None
 
 class NamedExpressionInvalidTest(unittest.TestCase):
 
-    def test_named_expression_invalid_01(self):
-        code = """x := 0"""
+    def test_named_expression_now_valid_02(self):
+        # x = y := 0 is now valid: y gets 0 via walrus, then x = y
+        ns = {}
+        exec("x = y := 0", ns)
+        self.assertEqual(ns["x"], 0)
+        self.assertEqual(ns["y"], 0)
 
-        with self.assertRaisesRegex(SyntaxError, "invalid syntax"):
-            exec(code, {}, {})
-
-    def test_named_expression_invalid_02(self):
-        code = """x = y := 0"""
-
-        with self.assertRaisesRegex(SyntaxError, "invalid syntax"):
-            exec(code, {}, {})
-
-    def test_named_expression_invalid_03(self):
-        code = """y := f(x)"""
-
-        with self.assertRaisesRegex(SyntaxError, "invalid syntax"):
-            exec(code, {}, {})
-
-    def test_named_expression_invalid_04(self):
-        code = """y0 = y1 := f(x)"""
-
-        with self.assertRaisesRegex(SyntaxError, "invalid syntax"):
-            exec(code, {}, {})
+    def test_named_expression_now_valid_04(self):
+        # y0 = y1 := f(x) is now valid
+        ns = {"f": lambda x: x + 1, "x": 1}
+        exec("y0 = y1 := f(x)", ns)
+        self.assertEqual(ns["y0"], 2)
+        self.assertEqual(ns["y1"], 2)
 
     def test_named_expression_invalid_06(self):
         code = """((a, b) := (1, 2))"""
@@ -34,29 +24,32 @@ class NamedExpressionInvalidTest(unittest.TestCase):
         with self.assertRaisesRegex(SyntaxError, "cannot use assignment expressions with tuple"):
             exec(code, {}, {})
 
-    def test_named_expression_invalid_07(self):
-        code = """def spam(a = b := 42): pass"""
-
-        with self.assertRaisesRegex(SyntaxError, "invalid syntax"):
-            exec(code, {}, {})
+    def test_named_expression_now_valid_07(self):
+        # def spam(a = b := 42): pass is now valid
+        ns = {}
+        exec("def spam(a = b := 42): pass", ns)
+        self.assertEqual(ns["b"], 42)
 
     def test_named_expression_invalid_08(self):
         code = """def spam(a: b := 42 = 5): pass"""
 
-        with self.assertRaisesRegex(SyntaxError, "invalid syntax"):
+        with self.assertRaisesRegex(SyntaxError,
+            "named expression cannot be used within an annotation"):
             exec(code, {}, {})
 
-    def test_named_expression_invalid_09(self):
-        code = """spam(a=b := 'c')"""
+    def test_named_expression_now_valid_09(self):
+        # spam(a=b := 'c') is now valid: b gets 'c', then keyword a='c'
+        ns = {"spam": lambda a: a}
+        exec("result = spam(a=b := 'c')", ns)
+        self.assertEqual(ns["result"], "c")
+        self.assertEqual(ns["b"], "c")
 
-        with self.assertRaisesRegex(SyntaxError, "invalid syntax"):
-            exec(code, {}, {})
-
-    def test_named_expression_invalid_10(self):
-        code = """spam(x = y := f(x))"""
-
-        with self.assertRaisesRegex(SyntaxError, "invalid syntax"):
-            exec(code, {}, {})
+    def test_named_expression_now_valid_10(self):
+        # spam(x = y := f(x)) is now valid
+        ns = {"spam": lambda x: x, "f": lambda x: x * 2, "x": 3}
+        exec("result = spam(x = y := f(x))", ns)
+        self.assertEqual(ns["result"], 6)
+        self.assertEqual(ns["y"], 6)
 
     def test_named_expression_invalid_11(self):
         code = """spam(a=1, b := 2)"""
@@ -79,18 +72,17 @@ class NamedExpressionInvalidTest(unittest.TestCase):
             "positional argument follows keyword argument"):
             exec(code, {}, {})
 
-    def test_named_expression_invalid_14(self):
-        code = """(x := lambda: y := 1)"""
+    def test_named_expression_now_valid_14(self):
+        # (x := lambda: y := 1) is now valid
+        ns = {}
+        exec("x := lambda: (y := 1)", ns)
+        self.assertEqual(ns["x"](), 1)
 
-        with self.assertRaisesRegex(SyntaxError, "invalid syntax"):
-            exec(code, {}, {})
-
-    def test_named_expression_invalid_15(self):
-        code = """(lambda: x := 1)"""
-
-        with self.assertRaisesRegex(SyntaxError,
-            "cannot use assignment expressions with lambda"):
-            exec(code, {}, {})
+    def test_named_expression_now_valid_15(self):
+        # (lambda: x := 1) is now valid
+        ns = {}
+        exec("f = (lambda: x := 1)", ns, ns)
+        self.assertEqual(ns["f"](), 1)
 
     def test_named_expression_invalid_16(self):
         code = "[i + 1 for i in i := [1,2]]"
@@ -762,6 +754,130 @@ spam()"""
 
         Foo().f()
         self.assertEqual(_Foo__x1, 2)
+
+class NamedExpressionStandaloneTest(unittest.TestCase):
+
+    def test_standalone_walrus_simple(self):
+        ns = {}
+        exec("x := 5", ns)
+        self.assertEqual(ns["x"], 5)
+
+    def test_standalone_walrus_expression(self):
+        ns = {"f": lambda x: x * 2}
+        exec("y := f(3)", ns)
+        self.assertEqual(ns["y"], 6)
+
+    def test_standalone_walrus_multiple(self):
+        ns = {}
+        exec("x := 1; y := 2", ns)
+        self.assertEqual(ns["x"], 1)
+        self.assertEqual(ns["y"], 2)
+
+
+class NamedExpressionDunderAssignTest(unittest.TestCase):
+
+    def test_assign_dunder_called_on_walrus(self):
+        """__assign__ is called on the target's current value, not the new value."""
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return 42
+x = V()
+x := 'anything'
+"""
+        exec(code, ns)
+        self.assertEqual(ns["x"], 42)
+
+    def test_assign_dunder_not_called_on_regular_assign(self):
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return 42
+x = V()
+"""
+        exec(code, ns)
+        self.assertIsInstance(ns["x"], ns["V"])
+
+    def test_assign_dunder_not_called_when_target_unbound(self):
+        """If the target doesn't exist yet, __assign__ is not called."""
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return 42
+x := V()
+"""
+        exec(code, ns)
+        self.assertIsInstance(ns["x"], ns["V"])
+
+    def test_assign_dunder_transforms_expression_value(self):
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return 'transformed'
+result = []
+x = V()
+if (x := 'hello'):
+    result.append(x)
+"""
+        exec(code, ns)
+        self.assertEqual(ns["x"], "transformed")
+        self.assertEqual(ns["result"], ["transformed"])
+
+    def test_assign_dunder_works_in_while(self):
+        ns = {}
+        code = """
+class Receptor:
+    def __init__(self):
+        self.count = 0
+    def __assign__(self, val):
+        self.count += 1
+        if self.count >= 3:
+            return 0
+        return self
+
+results = []
+val = Receptor()
+while val := 'tick':
+    results.append(val.count)
+"""
+        exec(code, ns)
+        self.assertEqual(ns["results"], [1, 2])
+
+    def test_no_assign_dunder_passthrough(self):
+        ns = {}
+        exec("x := 99", ns)
+        self.assertEqual(ns["x"], 99)
+
+    def test_assign_dunder_receives_new_value(self):
+        """__assign__ receives the new value being assigned."""
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return val * 2
+x = V()
+x := 5
+"""
+        exec(code, ns)
+        self.assertEqual(ns["x"], 10)
+
+    def test_assign_dunder_with_return_value(self):
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return [1, 2, 3]
+x = V()
+result = len(x := 'anything')
+"""
+        exec(code, ns)
+        self.assertEqual(ns["x"], [1, 2, 3])
+        self.assertEqual(ns["result"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

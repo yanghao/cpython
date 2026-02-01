@@ -197,6 +197,54 @@ list_to_tuple(PyThreadState* unused, PyObject *v)
 }
 
 static PyObject *
+walrus_assign(PyThreadState* tstate, PyObject *name, PyObject *new_val)
+{
+    /* Look up the current value of the target variable in the frame.
+       If it exists and has __assign__, call target.__assign__(new_val).
+       Otherwise, return new_val unchanged. */
+    _PyInterpreterFrame *frame = tstate->current_frame;
+    PyCodeObject *code = _PyFrame_GetCode(frame);
+    PyObject *target_val = NULL;
+
+    /* Search local variables (localsplus array) */
+    Py_ssize_t nlocalsplus = code->co_nlocalsplus;
+    for (Py_ssize_t i = 0; i < nlocalsplus; i++) {
+        PyObject *local_name = PyTuple_GetItem(code->co_localsplusnames, i);
+        if (_PyUnicode_Equal(local_name, name)) {
+            _PyStackRef ref = frame->localsplus[i];
+            if (!PyStackRef_IsNull(ref)) {
+                target_val = PyStackRef_AsPyObjectBorrow(ref);
+            }
+            break;
+        }
+    }
+
+    /* If not found in locals, try the locals dict (module-level code) */
+    if (target_val == NULL && frame->f_locals != NULL &&
+            PyDict_Check(frame->f_locals)) {
+        target_val = PyDict_GetItemWithError(frame->f_locals, name);
+        if (target_val == NULL && PyErr_Occurred()) {
+            return NULL;
+        }
+    }
+
+    if (target_val != NULL) {
+        PyObject *assign_method;
+        int rc = PyObject_GetOptionalAttr(target_val, &_Py_ID(__assign__),
+                                          &assign_method);
+        if (rc < 0) {
+            return NULL;
+        }
+        if (assign_method != NULL) {
+            PyObject *result = PyObject_CallOneArg(assign_method, new_val);
+            Py_DECREF(assign_method);
+            return result;
+        }
+    }
+    return Py_NewRef(new_val);
+}
+
+static PyObject *
 make_typevar(PyThreadState* Py_UNUSED(ignored), PyObject *v)
 {
     assert(PyUnicode_Check(v));
@@ -264,6 +312,7 @@ _PyIntrinsics_BinaryFunctions[] = {
     INTRINSIC_FUNC_ENTRY(INTRINSIC_TYPEVAR_WITH_CONSTRAINTS, make_typevar_with_constraints)
     INTRINSIC_FUNC_ENTRY(INTRINSIC_SET_FUNCTION_TYPE_PARAMS, _Py_set_function_type_params)
     INTRINSIC_FUNC_ENTRY(INTRINSIC_SET_TYPEPARAM_DEFAULT, _Py_set_typeparam_default)
+    INTRINSIC_FUNC_ENTRY(INTRINSIC_WALRUS_ASSIGN, walrus_assign)
 };
 
 #undef INTRINSIC_FUNC_ENTRY
