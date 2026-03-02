@@ -4,6 +4,6 @@ the current binding of ``x`` is an object that defines ``__assign__``, the
 runtime calls ``x.__assign__(val)`` and uses the return value as both the
 stored value and the expression value of the walrus operator.  The dispatch
 is skipped when ``x`` is not yet bound, and is intentionally disabled inside
-inlined comprehensions (list/set/dict comprehensions and generator
-expressions) where the walrus target belongs to the enclosing scope.
+all comprehensions and generator expressions (list/set/dict comprehensions
+and genexpr) where the walrus target belongs to the enclosing scope.
 Regular ``=`` assignment is unaffected.

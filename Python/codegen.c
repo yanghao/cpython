@@ -5176,11 +5176,12 @@ codegen_visit_expr(compiler *c, expr_ty e)
     {
         /* Evaluate the new value */
         VISIT(c, expr, e->v.NamedExpr.value);
-        /* __assign__ dispatch is skipped inside inlined comprehensions:
-           the walrus target lives in the enclosing scope but the lookup
-           would see the outer variable from there, producing inconsistent
-           results across iterations. */
-        if (!_PyCompile_IsInInlinedComp(c)) {
+        /* __assign__ dispatch is skipped inside comprehensions (both inlined
+           list/set/dict comps and generator expressions): the walrus target
+           lives in the enclosing scope, so calling __assign__ from the
+           comp's frame would be inconsistent across iterations. */
+        if (!_PyCompile_IsInInlinedComp(c) &&
+                _PyCompile_ScopeType(c) != COMPILE_SCOPE_COMPREHENSION) {
             expr_ty target = e->v.NamedExpr.target;
             /* Push the target variable name so the intrinsic can look it
                up safely in the frame (without raising if unbound) */

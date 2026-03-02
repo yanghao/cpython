@@ -1061,10 +1061,37 @@ class V:
         self.assertIn(2, ns["out"])
         self.assertEqual(ns["x"], 2)
 
+    def test_genexpr_skips_assign_dunder_module_scope(self):
+        V = self._make_v()
+        ns = {"x": V}
+        exec("out = list(x := i for i in range(3))", ns)
+        self.assertEqual(ns["out"], [0, 1, 2])
+        self.assertEqual(ns["x"], 2)
+
+    def test_genexpr_skips_assign_dunder_function_scope(self):
+        V = self._make_v()
+        ns = {"V": type(V)}
+        code = """
+def f():
+    x = V()
+    out = list(x := i for i in range(3))
+    return out, x
+result_out, result_x = f()
+"""
+        exec(code, ns)
+        self.assertEqual(ns["result_out"], [0, 1, 2])
+        self.assertEqual(ns["result_x"], 2)
+
     def test_walrus_in_comp_still_binds_outer(self):
         # Without __assign__ on the target, walrus in comp binds the outer var.
         ns = {}
         exec("y = None; out = [y := i for i in range(4)]", ns)
+        self.assertEqual(ns["y"], 3)
+        self.assertEqual(ns["out"], [0, 1, 2, 3])
+
+    def test_walrus_in_genexpr_still_binds_outer(self):
+        ns = {}
+        exec("y = None; out = list(y := i for i in range(4))", ns)
         self.assertEqual(ns["y"], 3)
         self.assertEqual(ns["out"], [0, 1, 2, 3])
 
