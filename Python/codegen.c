@@ -5174,15 +5174,22 @@ codegen_visit_expr(compiler *c, expr_ty e)
     switch (e->kind) {
     case NamedExpr_kind:
     {
-        expr_ty target = e->v.NamedExpr.target;
-        /* Push the target variable name so the intrinsic can look it up
-           safely in the frame (without raising if unbound) */
-        ADDOP_LOAD_CONST(c, loc, target->v.Name.id);
         /* Evaluate the new value */
         VISIT(c, expr, e->v.NamedExpr.value);
-        /* Call walrus_assign(name_str, new_val) - looks up current
-           target value in frame, calls __assign__ if found */
-        ADDOP_I(c, loc, CALL_INTRINSIC_2, INTRINSIC_WALRUS_ASSIGN);
+        /* __assign__ dispatch is skipped inside inlined comprehensions:
+           the walrus target lives in the enclosing scope but the lookup
+           would see the outer variable from there, producing inconsistent
+           results across iterations. */
+        if (!_PyCompile_IsInInlinedComp(c)) {
+            expr_ty target = e->v.NamedExpr.target;
+            /* Push the target variable name so the intrinsic can look it
+               up safely in the frame (without raising if unbound) */
+            ADDOP_LOAD_CONST(c, loc, target->v.Name.id);
+            /* Swap so stack is: name, new_val (intrinsic takes name first) */
+            ADDOP_I(c, loc, SWAP, 2);
+            /* Call walrus_assign(name_str, new_val) */
+            ADDOP_I(c, loc, CALL_INTRINSIC_2, INTRINSIC_WALRUS_ASSIGN);
+        }
         ADDOP_I(c, loc, COPY, 1);
         VISIT(c, expr, e->v.NamedExpr.target);
         break;

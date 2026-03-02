@@ -879,5 +879,195 @@ result = len(x := 'anything')
         self.assertEqual(ns["result"], 3)
 
 
+class NamedExpressionScopeAssignTest(unittest.TestCase):
+    """Verify __assign__ dispatch works across all supported scopes."""
+
+    def test_module_scope(self):
+        # Module-level variables live in f_locals (the module dict).
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return val * 2
+x = V()
+x := 5
+"""
+        exec(code, ns)
+        self.assertEqual(ns["x"], 10)
+
+    def test_class_body_scope(self):
+        # Class bodies use a local dict; __assign__ should be found there.
+        ns = {}
+        code = """
+class Outer:
+    class V:
+        def __assign__(self, val):
+            return val + 100
+    x = V()
+    x := 7
+    result = x
+"""
+        exec(code, ns)
+        self.assertEqual(ns["Outer"].result, 107)
+
+    def test_function_local_scope(self):
+        # Local variables in optimized function frames (localsplus).
+        ns = {}
+        code = """
+def f():
+    class V:
+        def __assign__(self, val):
+            return val * 3
+    x = V()
+    x := 4
+    return x
+result = f()
+"""
+        exec(code, ns)
+        self.assertEqual(ns["result"], 12)
+
+    def test_nested_class_body_scope(self):
+        ns = {}
+        code = """
+class A:
+    class B:
+        class V:
+            def __assign__(self, val):
+                return val + 500
+        x = V()
+        x := 3
+        result = x
+"""
+        exec(code, ns)
+        self.assertEqual(ns["A"].B.result, 503)
+
+
+class NamedExpressionExprValueTest(unittest.TestCase):
+    """Verify the expression value of (x := val) reflects __assign__ result."""
+
+    def test_direct_assignment_of_expression(self):
+        # result = (x := val) should bind result to __assign__'s return value.
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return val * 10
+x = V()
+result = (x := 3)
+"""
+        exec(code, ns)
+        self.assertEqual(ns["x"], 30)
+        self.assertEqual(ns["result"], 30)
+
+    def test_if_condition_sees_assign_result(self):
+        # The condition of 'if' uses the expression value; it should be the
+        # __assign__ return, not the original val.
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return 0  # falsy
+x = V()
+taken = False
+if (x := 'truthy'):
+    taken = True
+"""
+        exec(code, ns)
+        self.assertEqual(ns["x"], 0)
+        self.assertFalse(ns["taken"])  # __assign__ returned 0 (falsy)
+
+    def test_while_condition_sees_assign_result(self):
+        # 'while (x := val)' stops when __assign__ returns a falsy value.
+        ns = {}
+        code = """
+class Counter:
+    def __init__(self):
+        self.n = 0
+    def __assign__(self, val):
+        self.n += 1
+        return self if self.n < 3 else 0
+
+c = Counter()
+iterations = 0
+while c := 'tick':
+    iterations += 1
+"""
+        exec(code, ns)
+        self.assertEqual(ns["iterations"], 2)
+        self.assertEqual(ns["c"], 0)
+
+    def test_list_literal_sees_assign_result(self):
+        # [x := val] should contain the __assign__ result.
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return val + 1000
+x = V()
+lst = [x := 5]
+"""
+        exec(code, ns)
+        self.assertEqual(ns["x"], 1005)
+        self.assertEqual(ns["lst"], [1005])
+
+    def test_chained_assignment_sees_assign_result(self):
+        # a = b = (x := val): both a and b get the __assign__ result.
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return val ** 2
+x = V()
+a = b = (x := 4)
+"""
+        exec(code, ns)
+        self.assertEqual(ns["x"], 16)
+        self.assertEqual(ns["a"], 16)
+        self.assertEqual(ns["b"], 16)
+
+
+class NamedExpressionComprehensionAssignTest(unittest.TestCase):
+    """__assign__ must NOT be called inside inlined comprehensions."""
+
+    def _make_v(self):
+        """Return a fresh V instance whose __assign__ adds 100."""
+        ns = {}
+        exec("""
+class V:
+    def __assign__(self, val):
+        return val + 100
+""", ns)
+        return ns["V"]()
+
+    def test_list_comp_skips_assign_dunder(self):
+        V = self._make_v()
+        # x starts as V(); walrus in list comp must NOT call __assign__.
+        ns = {"x": V}
+        exec("out = [x := i for i in range(3)]", ns)
+        self.assertEqual(ns["out"], [0, 1, 2])
+        self.assertEqual(ns["x"], 2)
+
+    def test_set_comp_skips_assign_dunder(self):
+        V = self._make_v()
+        ns = {"x": V}
+        exec("out = {x := i for i in range(3)}", ns)
+        self.assertEqual(ns["out"], {0, 1, 2})
+        self.assertEqual(ns["x"], 2)
+
+    def test_dict_comp_skips_assign_dunder(self):
+        V = self._make_v()
+        ns = {"x": V}
+        exec("out = {x := i: i for i in range(3)}", ns)
+        self.assertIn(2, ns["out"])
+        self.assertEqual(ns["x"], 2)
+
+    def test_walrus_in_comp_still_binds_outer(self):
+        # Without __assign__ on the target, walrus in comp binds the outer var.
+        ns = {}
+        exec("y = None; out = [y := i for i in range(4)]", ns)
+        self.assertEqual(ns["y"], 3)
+        self.assertEqual(ns["out"], [0, 1, 2, 3])
+
+
 if __name__ == "__main__":
     unittest.main()

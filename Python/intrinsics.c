@@ -204,6 +204,7 @@ walrus_assign(PyThreadState* tstate, PyObject *name, PyObject *new_val)
        Otherwise, return new_val unchanged. */
     _PyInterpreterFrame *frame = tstate->current_frame;
     PyCodeObject *code = _PyFrame_GetCode(frame);
+
     PyObject *target_val = NULL;
 
     /* Search local variables (localsplus array) */
