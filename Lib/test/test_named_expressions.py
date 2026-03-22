@@ -5,18 +5,16 @@ GLOBAL_VAR = None
 class NamedExpressionInvalidTest(unittest.TestCase):
 
     def test_named_expression_now_valid_02(self):
-        # x = y := 0 is now valid: y gets 0 via walrus, then x = y
+        # x = y := 0 raises TypeError: y is unbound, no __assign__
         ns = {}
-        exec("x = y := 0", ns)
-        self.assertEqual(ns["x"], 0)
-        self.assertEqual(ns["y"], 0)
+        with self.assertRaises(TypeError):
+            exec("x = y := 0", ns)
 
     def test_named_expression_now_valid_04(self):
-        # y0 = y1 := f(x) is now valid
+        # y0 = y1 := f(x) raises TypeError: y1 is unbound, no __assign__
         ns = {"f": lambda x: x + 1, "x": 1}
-        exec("y0 = y1 := f(x)", ns)
-        self.assertEqual(ns["y0"], 2)
-        self.assertEqual(ns["y1"], 2)
+        with self.assertRaises(TypeError):
+            exec("y0 = y1 := f(x)", ns)
 
     def test_named_expression_invalid_06(self):
         code = """((a, b) := (1, 2))"""
@@ -25,10 +23,10 @@ class NamedExpressionInvalidTest(unittest.TestCase):
             exec(code, {}, {})
 
     def test_named_expression_now_valid_07(self):
-        # def spam(a = b := 42): pass is now valid
+        # def spam(a = b := 42): pass raises TypeError: b is unbound, no __assign__
         ns = {}
-        exec("def spam(a = b := 42): pass", ns)
-        self.assertEqual(ns["b"], 42)
+        with self.assertRaises(TypeError):
+            exec("def spam(a = b := 42): pass", ns)
 
     def test_named_expression_invalid_08(self):
         code = """def spam(a: b := 42 = 5): pass"""
@@ -38,18 +36,16 @@ class NamedExpressionInvalidTest(unittest.TestCase):
             exec(code, {}, {})
 
     def test_named_expression_now_valid_09(self):
-        # spam(a=b := 'c') is now valid: b gets 'c', then keyword a='c'
+        # spam(a=b := 'c') raises TypeError: b is unbound, no __assign__
         ns = {"spam": lambda a: a}
-        exec("result = spam(a=b := 'c')", ns)
-        self.assertEqual(ns["result"], "c")
-        self.assertEqual(ns["b"], "c")
+        with self.assertRaises(TypeError):
+            exec("result = spam(a=b := 'c')", ns)
 
     def test_named_expression_now_valid_10(self):
-        # spam(x = y := f(x)) is now valid
+        # spam(x = y := f(x)) raises TypeError: y is unbound, no __assign__
         ns = {"spam": lambda x: x, "f": lambda x: x * 2, "x": 3}
-        exec("result = spam(x = y := f(x))", ns)
-        self.assertEqual(ns["result"], 6)
-        self.assertEqual(ns["y"], 6)
+        with self.assertRaises(TypeError):
+            exec("result = spam(x = y := f(x))", ns)
 
     def test_named_expression_invalid_11(self):
         code = """spam(a=1, b := 2)"""
@@ -73,16 +69,18 @@ class NamedExpressionInvalidTest(unittest.TestCase):
             exec(code, {}, {})
 
     def test_named_expression_now_valid_14(self):
-        # (x := lambda: y := 1) is now valid
+        # x := lambda: (y := 1) raises TypeError: x is unbound, no __assign__
         ns = {}
-        exec("x := lambda: (y := 1)", ns)
-        self.assertEqual(ns["x"](), 1)
+        with self.assertRaises(TypeError):
+            exec("x := lambda: (y := 1)", ns)
 
     def test_named_expression_now_valid_15(self):
-        # (lambda: x := 1) is now valid
+        # (lambda: x := 1) is valid syntax; calling it raises TypeError
+        # because x is unbound inside the lambda with no __assign__
         ns = {}
         exec("f = (lambda: x := 1)", ns, ns)
-        self.assertEqual(ns["f"](), 1)
+        with self.assertRaises(TypeError):
+            ns["f"]()
 
     def test_named_expression_invalid_16(self):
         code = "[i + 1 for i in i := [1,2]]"
@@ -370,42 +368,39 @@ class NamedExpressionInvalidTest(unittest.TestCase):
 class NamedExpressionAssignmentTest(unittest.TestCase):
 
     def test_named_expression_assignment_01(self):
-        (a := 10)
-
-        self.assertEqual(a, 10)
+        # unbound target outside if/while raises TypeError
+        with self.assertRaises(TypeError):
+            exec("(a := 10)")
 
     def test_named_expression_assignment_02(self):
-        a = 20
-        (a := a)
-
-        self.assertEqual(a, 20)
+        # existing int has no __assign__, raises TypeError outside if/while
+        with self.assertRaises(TypeError):
+            exec("a = 20\n(a := a)")
 
     def test_named_expression_assignment_03(self):
-        (total := 1 + 2)
-
-        self.assertEqual(total, 3)
+        # unbound target outside if/while raises TypeError
+        with self.assertRaises(TypeError):
+            exec("(total := 1 + 2)")
 
     def test_named_expression_assignment_04(self):
-        (info := (1, 2, 3))
-
-        self.assertEqual(info, (1, 2, 3))
+        # unbound target outside if/while raises TypeError
+        with self.assertRaises(TypeError):
+            exec("(info := (1, 2, 3))")
 
     def test_named_expression_assignment_05(self):
-        (x := 1, 2)
-
-        self.assertEqual(x, 1)
+        # unbound target outside if/while raises TypeError
+        with self.assertRaises(TypeError):
+            exec("(x := 1, 2)")
 
     def test_named_expression_assignment_06(self):
-        (z := (y := (x := 0)))
-
-        self.assertEqual(x, 0)
-        self.assertEqual(y, 0)
-        self.assertEqual(z, 0)
+        # unbound target outside if/while raises TypeError
+        with self.assertRaises(TypeError):
+            exec("(z := (y := (x := 0)))")
 
     def test_named_expression_assignment_07(self):
-        (loc := (1, 2))
-
-        self.assertEqual(loc, (1, 2))
+        # unbound target outside if/while raises TypeError
+        with self.assertRaises(TypeError):
+            exec("(loc := (1, 2))")
 
     def test_named_expression_assignment_08(self):
         if spam := "eggs":
@@ -438,10 +433,9 @@ class NamedExpressionAssignmentTest(unittest.TestCase):
         self.assertEqual(res, [[1, 1.0], [2, 1.0], [3, 1.0], [4, 1.0]])
 
     def test_named_expression_assignment_13(self):
-        length = len(lines := [1, 2])
-
-        self.assertEqual(length, 2)
-        self.assertEqual(lines, [1,2])
+        # unbound target in function arg context raises TypeError
+        with self.assertRaises(TypeError):
+            exec("length = len(lines := [1, 2])")
 
     def test_named_expression_assignment_14(self):
         """
@@ -471,24 +465,14 @@ class NamedExpressionAssignmentTest(unittest.TestCase):
         self.assertEqual(fib, {1: 2, 2: 3, 3: 5, 5: 8, 8: 13, 13: 21})
 
     def test_named_expression_assignment_17(self):
-        a = [1]
-        element = a[b:=0]
-        self.assertEqual(b, 0)
-        self.assertEqual(element, a[0])
+        # unbound b in subscript context raises TypeError
+        with self.assertRaises(TypeError):
+            exec("a = [1]\nelement = a[b:=0]")
 
     def test_named_expression_assignment_18(self):
-        class TwoDimensionalList:
-            def __init__(self, two_dimensional_list):
-                self.two_dimensional_list = two_dimensional_list
-
-            def __getitem__(self, index):
-                return self.two_dimensional_list[index[0]][index[1]]
-
-        a = TwoDimensionalList([[1], [2]])
-        element = a[b:=0, c:=0]
-        self.assertEqual(b, 0)
-        self.assertEqual(c, 0)
-        self.assertEqual(element, a.two_dimensional_list[b][c])
+        # unbound b in subscript context raises TypeError
+        with self.assertRaises(TypeError):
+            exec("a = [[1],[2]]\nelement = a[b:=0]")
 
 
 
@@ -538,9 +522,9 @@ print(a)"""
         self.assertEqual(spam, 2)
 
     def test_named_expression_scope_07(self):
-        len(lines := [1, 2])
-
-        self.assertEqual(lines, [1, 2])
+        # unbound target in function arg raises TypeError
+        with self.assertRaises(TypeError):
+            exec("len(lines := [1, 2])")
 
     def test_named_expression_scope_08(self):
         def spam(a):
@@ -588,69 +572,46 @@ print(a)"""
         self.assertEqual(b, 10)
 
     def test_named_expression_scope_18(self):
-        def spam(a):
-            return a
-
-        res = spam(b := 2)
-
-        self.assertEqual(res, 2)
-        self.assertEqual(b, 2)
+        # unbound b in function arg raises TypeError
+        with self.assertRaises(TypeError):
+            exec("def spam(a): return a\nres = spam(b := 2)")
 
     def test_named_expression_scope_19(self):
-        def spam(a):
-            return a
-
-        res = spam((b := 2))
-
-        self.assertEqual(res, 2)
-        self.assertEqual(b, 2)
+        # unbound b in function arg raises TypeError
+        with self.assertRaises(TypeError):
+            exec("def spam(a): return a\nres = spam((b := 2))")
 
     def test_named_expression_scope_20(self):
-        def spam(a):
-            return a
-
-        res = spam(a=(b := 2))
-
-        self.assertEqual(res, 2)
-        self.assertEqual(b, 2)
+        # unbound b in function keyword arg raises TypeError
+        with self.assertRaises(TypeError):
+            exec("def spam(a): return a\nres = spam(a=(b := 2))")
 
     def test_named_expression_scope_21(self):
-        def spam(a, b):
-            return a + b
-
-        res = spam(c := 2, b=1)
-
-        self.assertEqual(res, 3)
-        self.assertEqual(c, 2)
+        # unbound c in function arg raises TypeError
+        with self.assertRaises(TypeError):
+            exec("def spam(a, b): return a + b\nres = spam(c := 2, b=1)")
 
     def test_named_expression_scope_22(self):
-        def spam(a, b):
-            return a + b
-
-        res = spam((c := 2), b=1)
-
-        self.assertEqual(res, 3)
-        self.assertEqual(c, 2)
+        # unbound c in function arg raises TypeError
+        with self.assertRaises(TypeError):
+            exec("def spam(a, b): return a + b\nres = spam((c := 2), b=1)")
 
     def test_named_expression_scope_23(self):
-        def spam(a, b):
-            return a + b
-
-        res = spam(b=(c := 2), a=1)
-
-        self.assertEqual(res, 3)
-        self.assertEqual(c, 2)
+        # unbound c in keyword arg raises TypeError
+        with self.assertRaises(TypeError):
+            exec("def spam(a, b): return a + b\nres = spam(b=(c := 2), a=1)")
 
     def test_named_expression_scope_24(self):
+        # int has no __assign__; := outside if/while raises TypeError
         a = 10
         def spam():
             nonlocal a
             (a := 20)
-        spam()
-
-        self.assertEqual(a, 20)
+        with self.assertRaises(TypeError):
+            spam()
 
     def test_named_expression_scope_25(self):
+        # (a := 20) where a=10 (int, no __assign__) raises TypeError
         ns = {}
         code = """a = 10
 def spam():
@@ -658,9 +619,8 @@ def spam():
     (a := 20)
 spam()"""
 
-        exec(code, ns, {})
-
-        self.assertEqual(ns["a"], 20)
+        with self.assertRaises(TypeError):
+            exec(code, ns, {})
 
     def test_named_expression_variable_reuse_in_comprehensions(self):
         # The compiler is expected to raise syntax error for comprehension
@@ -758,20 +718,34 @@ spam()"""
 class NamedExpressionStandaloneTest(unittest.TestCase):
 
     def test_standalone_walrus_simple(self):
+        # x must exist with __assign__; unbound target raises TypeError
         ns = {}
-        exec("x := 5", ns)
+        with self.assertRaises(TypeError):
+            exec("x := 5", ns)
+
+    def test_standalone_walrus_with_assign_dunder(self):
+        ns = {}
+        code = """
+class V:
+    def __assign__(self, val):
+        return val
+x = V()
+x := 5
+"""
+        exec(code, ns)
         self.assertEqual(ns["x"], 5)
 
     def test_standalone_walrus_expression(self):
+        # unbound target raises TypeError
         ns = {"f": lambda x: x * 2}
-        exec("y := f(3)", ns)
-        self.assertEqual(ns["y"], 6)
+        with self.assertRaises(TypeError):
+            exec("y := f(3)", ns)
 
     def test_standalone_walrus_multiple(self):
+        # unbound target raises TypeError on first walrus
         ns = {}
-        exec("x := 1; y := 2", ns)
-        self.assertEqual(ns["x"], 1)
-        self.assertEqual(ns["y"], 2)
+        with self.assertRaises(TypeError):
+            exec("x := 1; y := 2", ns)
 
 
 class NamedExpressionDunderAssignTest(unittest.TestCase):
@@ -801,7 +775,7 @@ x = V()
         self.assertIsInstance(ns["x"], ns["V"])
 
     def test_assign_dunder_not_called_when_target_unbound(self):
-        """If the target doesn't exist yet, __assign__ is not called."""
+        """If the target doesn't exist yet, := raises TypeError outside if/while."""
         ns = {}
         code = """
 class V:
@@ -809,8 +783,8 @@ class V:
         return 42
 x := V()
 """
-        exec(code, ns)
-        self.assertIsInstance(ns["x"], ns["V"])
+        with self.assertRaises(TypeError):
+            exec(code, ns)
 
     def test_assign_dunder_transforms_expression_value(self):
         ns = {}
@@ -847,9 +821,16 @@ while val := 'tick':
         exec(code, ns)
         self.assertEqual(ns["results"], [1, 2])
 
-    def test_no_assign_dunder_passthrough(self):
+    def test_no_assign_dunder_raises_outside_condition(self):
+        # Without __assign__ and outside if/while, := raises TypeError
         ns = {}
-        exec("x := 99", ns)
+        with self.assertRaises(TypeError):
+            exec("x := 99", ns)
+
+    def test_no_assign_dunder_in_if_condition_passthrough(self):
+        # Inside if condition, vanilla walrus still works without __assign__
+        ns = {}
+        exec("if (x := 99): pass", ns)
         self.assertEqual(ns["x"], 99)
 
     def test_assign_dunder_receives_new_value(self):

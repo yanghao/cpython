@@ -69,6 +69,7 @@ struct compiler_unit {
     int u_nfblocks;
     int u_in_inlined_comp;
     int u_in_conditional_block;
+    int u_in_if_while_test;
 
     _PyCompile_FBlockInfo u_fblock[CO_MAXBLOCKS];
 
@@ -653,6 +654,7 @@ _PyCompile_EnterScope(compiler *c, identifier name, int scope_type,
 
     u->u_nfblocks = 0;
     u->u_in_inlined_comp = 0;
+    u->u_in_if_while_test = 0;
     u->u_metadata.u_firstlineno = lineno;
     u->u_metadata.u_consts = PyDict_New();
     if (!u->u_metadata.u_consts) {
@@ -1136,6 +1138,25 @@ _PyCompile_LeaveConditionalBlock(struct _PyCompiler *c)
 {
     assert(c->u->u_in_conditional_block > 0);
     c->u->u_in_conditional_block--;
+}
+
+void
+_PyCompile_EnterIfWhileTest(struct _PyCompiler *c)
+{
+    c->u->u_in_if_while_test++;
+}
+
+void
+_PyCompile_LeaveIfWhileTest(struct _PyCompiler *c)
+{
+    assert(c->u->u_in_if_while_test > 0);
+    c->u->u_in_if_while_test--;
+}
+
+int
+_PyCompile_IsInIfWhileTest(struct _PyCompiler *c)
+{
+    return c->u->u_in_if_while_test;
 }
 
 int

@@ -2052,8 +2052,10 @@ codegen_if(compiler *c, stmt_ty s)
     else {
         next = end;
     }
-    RETURN_IF_ERROR(
-        codegen_jump_if(c, LOC(s), s->v.If.test, next, 0));
+    _PyCompile_EnterIfWhileTest(c);
+    int _if_test_ret = codegen_jump_if(c, LOC(s), s->v.If.test, next, 0);
+    _PyCompile_LeaveIfWhileTest(c);
+    RETURN_IF_ERROR(_if_test_ret);
 
     VISIT_SEQ(c, stmt, s->v.If.body);
     if (asdl_seq_LEN(s->v.If.orelse)) {
@@ -2171,7 +2173,10 @@ codegen_while(compiler *c, stmt_ty s)
     USE_LABEL(c, loop);
 
     RETURN_IF_ERROR(_PyCompile_PushFBlock(c, LOC(s), COMPILE_FBLOCK_WHILE_LOOP, loop, end, NULL));
-    RETURN_IF_ERROR(codegen_jump_if(c, LOC(s), s->v.While.test, anchor, 0));
+    _PyCompile_EnterIfWhileTest(c);
+    int _while_test_ret = codegen_jump_if(c, LOC(s), s->v.While.test, anchor, 0);
+    _PyCompile_LeaveIfWhileTest(c);
+    RETURN_IF_ERROR(_while_test_ret);
 
     VISIT_SEQ(c, stmt, s->v.While.body);
     ADDOP_JUMP(c, NO_LOCATION, JUMP, loop);
@@ -5188,8 +5193,12 @@ codegen_visit_expr(compiler *c, expr_ty e)
             ADDOP_LOAD_CONST(c, loc, target->v.Name.id);
             /* Swap so stack is: name, new_val (intrinsic takes name first) */
             ADDOP_I(c, loc, SWAP, 2);
-            /* Call walrus_assign(name_str, new_val) */
-            ADDOP_I(c, loc, CALL_INTRINSIC_2, INTRINSIC_WALRUS_ASSIGN);
+            /* Inside if/while condition: permissive (vanilla walrus fallback).
+               Outside: strict — variable must exist and define __assign__(). */
+            int intrinsic = _PyCompile_IsInIfWhileTest(c)
+                            ? INTRINSIC_WALRUS_ASSIGN
+                            : INTRINSIC_WALRUS_ASSIGN_STRICT;
+            ADDOP_I(c, loc, CALL_INTRINSIC_2, intrinsic);
         }
         ADDOP_I(c, loc, COPY, 1);
         VISIT(c, expr, e->v.NamedExpr.target);
